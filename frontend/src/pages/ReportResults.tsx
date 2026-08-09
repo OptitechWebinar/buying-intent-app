@@ -22,8 +22,8 @@ export default function ReportResults() {
     if (!runId) return;
     let cancelled = false;
 
-    const load = async () => {
-      setLoading(true);
+    const load = async (showSpinner: boolean) => {
+      if (showSpinner) setLoading(true);
       setError('');
 
       const { data: runData, error: runError } = await supabase
@@ -32,8 +32,10 @@ export default function ReportResults() {
         .eq('id', runId)
         .single();
       if (runError) {
-        if (!cancelled) setError(runError.message);
-        setLoading(false);
+        if (!cancelled) {
+          setError(runError.message);
+          setLoading(false);
+        }
         return;
       }
 
@@ -59,9 +61,19 @@ export default function ReportResults() {
       setLoading(false);
     };
 
-    load();
+    load(true);
+    // The edge function processes accounts in the background after
+    // returning, so poll while the run is still marked as running.
+    const interval = setInterval(() => {
+      setRun((current) => {
+        if (current?.status === 'running') load(false);
+        return current;
+      });
+    }, 4000);
+
     return () => {
       cancelled = true;
+      clearInterval(interval);
     };
   }, [runId]);
 
